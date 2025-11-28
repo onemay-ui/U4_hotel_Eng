@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>U4 櫃檯服務英文練習</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 使用 Inter 字體 -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', '微軟正黑體', sans-serif;
+            background-color: #f7f9fb;
+            color: #1f2937;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="app" class="w-full max-w-md bg-white rounded-xl shadow-2xl p-6 transition-all duration-300">
+        <!-- 應用程式內容將在這裡動態加載 -->
+    </div>
+
+    <script>
+        // --- 核心資料庫 (Unit 4 單字與片語) ---
+        // 新增了 'translation' 欄位用於複習頁面顯示
+        const VOCABULARY_DATA = [
+            { word: 'identification', type: 'V', def: '身分證明', example: 'May I see your identification, please?', translation: '請問可以看您的身分證明嗎？' },
+            { word: 'receipt', type: 'V', def: '收據', example: 'Do you need the receipt for your expenses?', translation: '請問您需要這筆費用的收據嗎？' },
+            { word: 'check out', type: 'P', def: '辦理退房手續', example: 'The check out time is before 11 a.m.', translation: '退房時間是在早上 11 點前。' },
+            { word: 'rate', type: 'V', def: '價格', example: 'The room rate includes breakfast.', translation: '房價包含早餐。' },
+            { word: 'buffet', type: 'V', def: '自助餐', example: 'We have a great seafood buffet tonight.', translation: '我們今晚有很棒的海鮮自助餐。' },
+            { word: 'minibar', type: 'V', def: '冰箱酒櫃', example: 'Drinks in the minibar are charged separately.', translation: '冰箱酒櫃裡的飲料需額外收費。' },
+            { word: 'charge', type: 'V', def: '索價/收費', example: 'The hotel will charge your credit card.', translation: '飯店將會向您的信用卡收費。' },
+            { word: 'wait a second', type: 'P', def: '請稍等片刻', example: 'Please wait a second while I check the key.', translation: '請稍等一下，我正在確認鑰匙。' },
+            { word: 'ma\'am', type: 'V', def: '女士 (口語)', example: 'Thank you, ma\'am. Your room is ready.', translation: '謝謝您，女士。您的房間已經準備好了。' },
+            { word: 'parcel', type: 'V', def: '包裹', example: 'We have a parcel delivered to your room.', translation: '我們有一個包裹遞送到您的房間。' },
+            { word: 'deliver', type: 'V', def: '傳送/遞送', example: 'Can you deliver this luggage to room 501?', translation: '您可以把這個行李遞送到 501 號房嗎？' },
+            { word: 'in a hurry', type: 'P', def: '趕時間', example: 'I am in a hurry, so I need express service.', translation: '我趕時間，所以我需要快遞服務。' },
+            { word: 'credit card', type: 'P', def: '信用卡', example: 'You can pay by cash or credit card.', translation: '您可以付現金或刷信用卡。' },
+            { word: 'express service', type: 'P', def: '快遞服務', example: 'The express service costs extra money.', translation: '快遞服務需要額外收費。' },
+            { word: 'assistance', type: 'V', def: '幫助', example: 'If you need any assistance, please call us.', translation: '如果您需要任何幫助，請致電給我們。' },
+            { word: 'appreciate', type: 'V', def: '感激', example: 'We appreciate your stay at our hotel.', translation: '我們很感謝您入住我們的飯店。' },
+            { word: 'grateful', type: 'V', def: '感謝的', example: 'I am grateful for your help with the heavy bags.', translation: '我很感謝您幫我搬這些重物。' },
+            { word: 'hand over', type: 'P', def: '交出', example: 'Please hand over your room key when checking out.', translation: '退房時，請交還您的房卡。' },
+            { word: 'correct', type: 'V', def: '正確的', example: 'Is this reservation correct?', translation: '這份預訂是正確的嗎？' },
+            { word: 'snack', type: 'V', def: '點心', example: 'Would you like some snack before dinner?', translation: '您晚餐前想吃點點心嗎？' }
+        ].sort(() => Math.random() - 0.5); // 隨機打亂
+
+        // --- 全域狀態管理 ---
+        let currentPage = 'home';
+        let currentQuizIndex = 0;
+        let score = 0;
+        let quizHistory = [];
+        const TOTAL_QUIZ_COUNT = 10; // 每一輪測驗的題目數量
+
+        // --- 音效工具 (使用瀏覽器 TTS 模擬音效和發音) ---
+
+        /**
+         * 使用瀏覽器 TTS 說出文字
+         * @param {string} text - 要發音的文字
+         * @param {string} lang - 語言代碼 (en-US, zh-TW)
+         */
+        function speak(text, lang = 'en-US') {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = lang;
+                utterance.pitch = 1;
+                utterance.rate = 0.9;
+                speechSynthesis.cancel(); // 取消正在進行的發音
+                speechSynthesis.speak(utterance);
+            } else {
+                console.warn("瀏覽器不支援 Speech Synthesis API。");
+            }
+        }
+
+        /**
+         * 模擬成功音效
+         */
+        function playSuccessSound() {
+            speak("Correct!", 'en-US');
+        }
+
+        /**
+         * 模擬失敗音效
+         */
+        function playFailSound() {
+            speak("Try again.", 'en-US');
+        }
+
+        // --- 核心功能與邏輯 ---
+
+        /**
+         * 產生一個多選一的測驗題目
+         * @param {number} index - 題目在 VOCABULARY_DATA 中的索引
+         * @returns {object} 題目物件
+         */
+        function generateQuiz(index) {
+            const correctAnswer = VOCABULARY_DATA[index];
+            const incorrectAnswers = VOCABULARY_DATA
+                .filter((_, i) => i !== index)
+                .sort(() => Math.random() - 0.5)
+                .slice(0, 3); // 隨機選取 3 個錯誤答案
+
+            let options = [correctAnswer.def, ...incorrectAnswers.map(item => item.def)];
+            options = options.sort(() => Math.random() - 0.5); // 隨機打亂選項
+
+            return {
+                id: index,
+                questionWord: correctAnswer.word,
+                options: options,
+                correctDef: correctAnswer.def,
+                correctWord: correctAnswer.word,
+                example: correctAnswer.example
+            };
+        }
+
+        /**
+         * 處理使用者選擇答案
+         * @param {string} selectedAnswer - 使用者選擇的中文定義
+         */
+        function handleAnswer(selectedAnswer) {
+            const currentQuiz = quizHistory[currentQuizIndex];
+            const isCorrect = selectedAnswer === currentQuiz.correctDef;
+            const feedbackEl = document.getElementById('feedback');
+            const optionsEl = document.getElementById('options-container');
+
+            // 找到正確答案的原始物件，以便取得翻譯
+            const originalData = VOCABULARY_DATA.find(item => item.word === currentQuiz.correctWord);
+            const translation = originalData ? originalData.translation : '（無中文翻譯）';
+
+            // 鎖定選項
+            optionsEl.querySelectorAll('button').forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                playSuccessSound();
+                score++;
+                feedbackEl.innerHTML = `
+                    <div class="p-3 bg-green-100 text-green-700 rounded-lg shadow-md mb-4 text-center">
+                        ✅ 太棒了！回答**正確**！
+                    </div>
+                    <div class="text-sm text-gray-700 mb-4 p-3 bg-gray-50 rounded-md border border-gray-200">
+                       <p class="font-bold text-indigo-600 mb-1">實用例句：</p>
+                       <p class="text-base italic mb-1">${currentQuiz.example}</p>
+                       <p class="text-xs text-gray-500">（中譯：${translation}）</p>
+                    </div>
+                `;
+                document.getElementById('next-btn').classList.remove('hidden');
+            } else {
+                playFailSound();
+                feedbackEl.innerHTML = `
+                    <div class="p-3 bg-red-100 text-red-700 rounded-lg shadow-md mb-4 text-center">
+                        ❌ 再試一次！正確答案是：**${currentQuiz.correctDef}**
+                    </div>
+                    <div class="text-sm text-gray-700 mb-4 p-3 bg-gray-50 rounded-md border border-gray-200">
+                       <p class="font-bold text-indigo-600 mb-1">實用例句：</p>
+                       <p class="text-base italic mb-1">${currentQuiz.example}</p>
+                       <p class="text-xs text-gray-500">（中譯：${translation}）</p>
+                    </div>
+                `;
+                document.getElementById('next-btn').classList.remove('hidden');
+            }
+
+            // 唸出例句
+            speak(currentQuiz.example, 'en-US');
+        }
+
+        /**
+         * 進入下一題或結束測驗
+         */
+        function nextQuiz() {
+            currentQuizIndex++;
+            if (currentQuizIndex < TOTAL_QUIZ_COUNT) {
+                renderQuizPage();
+            } else {
+                renderResultPage();
+            }
+        }
+
+        // --- 頁面渲染功能 ---
+
+        /**
+         * 渲染主頁面 (首頁)
+         */
+        function renderHomePage() {
+            currentPage = 'home';
+            document.getElementById('app').innerHTML = `
+                <h1 class="text-3xl font-bold text-center text-indigo-700 mb-6">餐旅英文單字實戰</h1>
+                <p class="text-center text-gray-600 mb-8">U4 櫃檯服務 (A1-A2 基礎)</p>
+
+                <div class="space-y-4">
+                    <button onclick="renderReviewPage()" class="w-full py-3 px-4 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold rounded-lg shadow-lg transition duration-150 transform hover:scale-[1.02]">
+                        📚 複習單字與片語
+                    </button>
+                    <button onclick="startQuiz()" class="w-full py-3 px-4 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg shadow-lg transition duration-150 transform hover:scale-[1.02]">
+                        🚀 開始闖關練習 (${TOTAL_QUIZ_COUNT} 題)
+                    </button>
+                </div>
+
+                <div class="mt-8 p-4 bg-blue-50 rounded-lg border border-blue-200 text-sm text-blue-800">
+                    <p class="font-bold mb-2">💡 學習小提示：</p>
+                    <p>複習頁已加入例句中文翻譯，讓學習更輕鬆！</p>
+                </div>
+            `;
+        }
+
+        /**
+         * 渲染複習頁面
+         */
+        function renderReviewPage() {
+            currentPage = 'review';
+            // 加入中文翻譯顯示
+            const vocabListHtml = VOCABULARY_DATA.map(item => `
+                <div class="flex items-start justify-between p-3 border-b hover:bg-gray-50 transition duration-100">
+                    <div class="flex-1 pr-2">
+                        <p class="text-lg font-semibold text-indigo-700">${item.word}</p>
+                        <p class="text-sm text-gray-600 mb-1">${item.def} (${item.type === 'V' ? '單字' : '片語'})</p>
+                        <p class="text-xs text-gray-800 italic">**例句：** ${item.example}</p>
+                        <p class="text-xs text-gray-500">（中譯：${item.translation}）</p>
+                    </div>
+                    <button onclick="speak('${item.example}', 'en-US')" class="ml-4 p-2 mt-1 bg-pink-500 hover:bg-pink-600 text-white rounded-full transition duration-150 shadow-md flex-shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636A9 9 0 0 1 20.25 12a9 9 0 0 1-8.625 8.364M6.435 8.525a8.105 8.105 0 0 1 1.037-1.34V6a4 4 0 0 0-4-4v1a6 6 0 0 0 6 6h2V4.755l-1.427-.476A8 8 0 0 0 3 12c0 2.956 1.13 5.618 2.978 7.625a.75.75 0 0 0 .972-.187L6.75 18.25V14.5" />
+                        </svg>
+                    </button>
+                </div>
+            `).join('');
+
+            document.getElementById('app').innerHTML = `
+                <h2 class="text-2xl font-bold text-center text-indigo-700 mb-4">📚 單字與片語複習 (含例句翻譯)</h2>
+                <div class="flex justify-between items-center mb-4 pb-2 border-b border-indigo-200">
+                    <button onclick="renderHomePage()" class="text-indigo-500 hover:text-indigo-700 flex items-center text-sm font-medium">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 mr-1">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                        </svg>
+                        返回主頁
+                    </button>
+                    <span class="text-sm text-gray-500">點擊喇叭圖示聽發音</span>
+                </div>
+                <div class="h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                    ${vocabListHtml}
+                </div>
+                <button onclick="startQuiz()" class="w-full mt-6 py-3 px-4 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg shadow-lg transition duration-150">
+                    準備好了！開始闖關
+                </button>
+            `;
+        }
+
+        /**
+         * 開始新一輪測驗
+         */
+        function startQuiz() {
+            score = 0;
+            currentQuizIndex = 0;
+            // 隨機選取指定數量的題目進行測驗
+            quizHistory = VOCABULARY_DATA.slice(0, TOTAL_QUIZ_COUNT)
+                .map((_, index) => generateQuiz(index))
+                .sort(() => Math.random() - 0.5); // 重新打亂題目順序
+
+            renderQuizPage();
+        }
+
+        /**
+         * 渲染測驗頁面
+         */
+        function renderQuizPage() {
+            currentPage = 'quiz';
+            if (currentQuizIndex >= quizHistory.length) return renderResultPage();
+
+            const currentQuiz = quizHistory[currentQuizIndex];
+            const currentNumber = currentQuizIndex + 1;
+            const progressPercentage = (currentNumber / TOTAL_QUIZ_COUNT) * 100;
+
+            document.getElementById('app').innerHTML = `
+                <h2 class="text-2xl font-bold text-center text-indigo-700 mb-4">🚀 闖關中 (${currentNumber}/${TOTAL_QUIZ_COUNT})</h2>
+                
+                <!-- 進度條 -->
+                <div class="w-full bg-gray-200 rounded-full h-2.5 mb-6">
+                    <div class="bg-indigo-500 h-2.5 rounded-full" style="width: ${progressPercentage}%"></div>
+                </div>
+
+                <!-- 題目 -->
+                <div class="bg-indigo-50 p-6 rounded-xl shadow-inner mb-6">
+                    <p class="text-sm font-medium text-indigo-600 mb-2">請選出與以下**英文單字/片語**最符合的**中文解釋**：</p>
+                    <div class="flex items-center justify-between">
+                        <p class="text-3xl font-extrabold text-gray-800">${currentQuiz.questionWord}</p>
+                        <button onclick="speak('${currentQuiz.questionWord}', 'en-US')" class="p-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-full transition duration-150 shadow-lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636A9 9 0 0 1 20.25 12a9 9 0 0 1-8.625 8.364M6.435 8.525a8.105 8.105 0 0 1 1.037-1.34V6a4 4 0 0 0-4-4v1a6 6 0 0 0 6 6h2V4.755l-1.427-.476A8 8 0 0 0 3 12c0 2.956 1.13 5.618 2.978 7.625a.75.75 0 0 0 .972-.187L6.75 18.25V14.5" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 選項 -->
+                <div id="options-container" class="space-y-3 mb-6">
+                    ${currentQuiz.options.map(option => `
+                        <button onclick="handleAnswer('${option}')" class="w-full py-3 px-4 text-left bg-white border border-gray-300 rounded-lg shadow-sm hover:bg-indigo-50 transition duration-150 font-medium text-gray-700">
+                            ${option}
+                        </button>
+                    `).join('')}
+                </div>
+
+                <!-- 回饋區 -->
+                <div id="feedback" class="min-h-[90px]"></div>
+
+                <!-- 下一題按鈕 -->
+                <button id="next-btn" onclick="nextQuiz()" class="hidden w-full py-3 px-4 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold rounded-lg shadow-lg transition duration-150">
+                    下一題
+                </button>
+            `;
+        }
+
+        /**
+         * 渲染結果頁面
+         */
+        function renderResultPage() {
+            currentPage = 'result';
+            const passStatus = score >= TOTAL_QUIZ_COUNT * 0.7; // 70% 算通過
+
+            document.getElementById('app').innerHTML = `
+                <h2 class="text-3xl font-bold text-center mb-6 ${passStatus ? 'text-green-600' : 'text-red-600'}">
+                    ${passStatus ? '🎉 恭喜闖關成功！' : '🥺 還有進步空間喔！'}
+                </h2>
+                
+                <div class="bg-white p-6 rounded-xl shadow-lg mb-8 border ${passStatus ? 'border-green-300' : 'border-red-300'}">
+                    <p class="text-xl font-semibold text-gray-700 mb-2">本次成績：</p>
+                    <p class="text-4xl font-extrabold ${passStatus ? 'text-green-500' : 'text-red-500'}">${score} / ${TOTAL_QUIZ_COUNT}</p>
+                    <p class="text-base text-gray-500 mt-3">答對率：${((score / TOTAL_QUIZ_COUNT) * 100).toFixed(0)}%</p>
+                </div>
+
+                <div class="space-y-4">
+                    <button onclick="startQuiz()" class="w-full py-3 px-4 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg shadow-lg transition duration-150">
+                        🔄 再練一次
+                    </button>
+                    <button onclick="renderReviewPage()" class="w-full py-3 px-4 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold rounded-lg shadow-lg transition duration-150">
+                        📚 回頭複習單字
+                    </button>
+                    <button onclick="renderHomePage()" class="w-full py-3 px-4 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold rounded-lg shadow-lg transition duration-150">
+                        🏠 返回主頁
+                    </button>
+                </div>
+            `;
+        }
+
+        // --- 應用程式啟動 ---
+        window.onload = renderHomePage;
+
+    </script>
+</body>
+</html>
